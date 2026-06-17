@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: hospinfo-postgres
+    environment:
+      POSTGRES_DB: hospinfo
+      POSTGRES_USER: hospinfo
+      POSTGRES_PASSWORD: hospinfo
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hospinfo -d hospinfo"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    container_name: hospinfo-app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/hospinfo
+      SPRING_DATASOURCE_USERNAME: hospinfo
+      SPRING_DATASOURCE_PASSWORD: hospinfo
+      ADMIN_CONTACT: admin@hospinfo.local
+      ADMIN_PASSWORD: admin123
+      DEMO_DOCTOR_CONTACT: doctor@hospinfo.local
+      DEMO_DOCTOR_PASSWORD: doctor123
+    ports:
+      - "8081:8080"
+
+  prometheus:
+    image: prom/prometheus:v2.55.0
+    container_name: hospinfo-prometheus
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    depends_on:
+      - app
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: hospinfo-grafana
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  postgres_data:
+  grafana_data:
